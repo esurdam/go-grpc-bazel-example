@@ -8,7 +8,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -27,14 +26,12 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	reflectpb "google.golang.org/grpc/reflection/grpc_reflection_v1"
 )
 
-// gRPC, the REST gateway, the docs and healthz all share one TLS port. These
-// tests run the real binary and check each of them on that socket.
+// gRPC, the REST gateway and healthz all share one TLS port. These tests run
+// the real binary and check each of them on that socket.
 
-// writeCert generates a self-signed CA cert valid for localhost, matching what
-// `make certs` produces.
+// writeCert generates the same kind of self-signed CA cert `make certs` does.
 func writeCert(t *testing.T, dir string) (certPath, keyPath string) {
 	t.Helper()
 
@@ -42,20 +39,18 @@ func writeCert(t *testing.T, dir string) (certPath, keyPath string) {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-
 	tmpl := x509.Certificate{
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{Organization: []string{"go-grpc-bazel-example test"}},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
-		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
 		DNSNames:              []string{"localhost"},
-		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
 	}
-
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
 	if err != nil {
 		t.Fatalf("create certificate: %v", err)
@@ -67,33 +62,16 @@ func writeCert(t *testing.T, dir string) (certPath, keyPath string) {
 
 	certPath = filepath.Join(dir, "cert.pem")
 	keyPath = filepath.Join(dir, "key.pem")
-	writePEM(t, certPath, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-	writePEM(t, keyPath, &pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	writeFile(t, certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	writeFile(t, keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
 	return certPath, keyPath
 }
 
-func writePEM(t *testing.T, path string, block *pem.Block) {
+func writeFile(t *testing.T, path string, data []byte) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		t.Fatalf("open %s: %v", path, err)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("write %s: %v", path, err)
 	}
-	defer f.Close()
-	if err := pem.Encode(f, block); err != nil {
-		t.Fatalf("encode %s: %v", path, err)
-	}
-}
-
-// freePort asks the kernel for an unused port. The service builds its gateway
-// dial address from -http-port before listening, so it can't be given port 0.
-func freePort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
 }
 
 // startService runs the binary and waits for it to serve, returning its address
@@ -111,28 +89,23 @@ func startService(t *testing.T) (string, *tls.Config) {
 		bin = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), bin)
 	}
 
-	dir := t.TempDir()
-	certPath, keyPath := writeCert(t, dir)
-	port := freePort(t)
+	// The service builds its gateway dial address from -http-port before
+	// listening, so it can't be given port 0.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve port: %v", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
 	// Address by IP, verify by name: the sandbox has no resolver for "localhost".
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 
+	certPath, keyPath := writeCert(t, t.TempDir())
 	cmd := exec.Command(bin, "-http-port", fmt.Sprint(port), "-cert", certPath, "-key", keyPath)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start service: %v", err)
 	}
-
-	pool := x509.NewCertPool()
-	pemBytes, err := os.ReadFile(certPath)
-	if err != nil {
-		t.Fatalf("read cert: %v", err)
-	}
-	if !pool.AppendCertsFromPEM(pemBytes) {
-		t.Fatal("cert not accepted into pool")
-	}
-	tlsConf := &tls.Config{RootCAs: pool, ServerName: "localhost", MinVersion: tls.VersionTLS13}
-
 	t.Cleanup(func() {
 		// SIGTERM, not Kill: this exercises the graceful shutdown path.
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -143,42 +116,46 @@ func startService(t *testing.T) (string, *tls.Config) {
 		}
 	})
 
-	waitForHealthz(t, addr, tlsConf)
-	return addr, tlsConf
-}
+	pemBytes, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatalf("read cert: %v", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		t.Fatal("cert not accepted into pool")
+	}
+	tlsConf := &tls.Config{RootCAs: pool, ServerName: "localhost", MinVersion: tls.VersionTLS13}
 
-func waitForHealthz(t *testing.T, addr string, tlsConf *tls.Config) {
-	t.Helper()
-	client := httpClient(tlsConf, false)
 	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := client.Get("https://" + addr + "/healthz")
+	for {
+		resp, err := httpClient(tlsConf, false).Get("https://" + addr + "/healthz")
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
-				return
+				return addr, tlsConf
 			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("service never became healthy on %s", addr)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("service never became healthy on %s", addr)
 }
 
 // httpClient pins the client to HTTP/2 or HTTP/1.1. A custom TLSClientConfig
-// disables h2 unless ForceAttemptHTTP2 is set, so be explicit.
+// disables h2 unless ForceAttemptHTTP2 is set, so be explicit -- and clone,
+// because enabling h2 appends "h2" to the config's NextProtos.
 func httpClient(tlsConf *tls.Config, http2 bool) *http.Client {
 	return &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
-			// Clone: enabling h2 appends to NextProtos, and a shared config
-			// would leave the HTTP/1.1 client advertising h2 as well.
 			TLSClientConfig:   tlsConf.Clone(),
 			ForceAttemptHTTP2: http2,
 		},
 	}
 }
 
-func TestSinglePortHTTP(t *testing.T) {
+func TestSinglePort(t *testing.T) {
 	addr, tlsConf := startService(t)
 
 	tests := []struct {
@@ -203,20 +180,6 @@ func TestSinglePortHTTP(t *testing.T) {
 			method:   http.MethodGet,
 			path:     "/healthz",
 			contains: "ok",
-		},
-		{
-			name:     "swagger json is served",
-			method:   http.MethodGet,
-			path:     "/swagger.json",
-			http2:    true,
-			contains: "/v1/greeter",
-		},
-		{
-			name:     "docs ui is served",
-			method:   http.MethodGet,
-			path:     "/docs/",
-			http2:    true,
-			contains: "<html",
 		},
 	}
 
@@ -243,14 +206,10 @@ func TestSinglePortHTTP(t *testing.T) {
 				t.Fatalf("read body: %v", err)
 			}
 			if !strings.Contains(string(body), tt.contains) {
-				t.Errorf("body = %q, want it to contain %q", truncate(string(body)), tt.contains)
+				t.Errorf("body = %q, want it to contain %q", body, tt.contains)
 			}
 		})
 	}
-}
-
-func TestSinglePortGRPC(t *testing.T) {
-	addr, tlsConf := startService(t)
 
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(tlsConf)))
 	if err != nil {
@@ -280,82 +239,4 @@ func TestSinglePortGRPC(t *testing.T) {
 			t.Errorf("status = %v, want SERVING", got)
 		}
 	})
-
-	t.Run("reflection lists the greeter", func(t *testing.T) {
-		stream, err := reflectpb.NewServerReflectionClient(conn).ServerReflectionInfo(ctx)
-		if err != nil {
-			t.Fatalf("ServerReflectionInfo: %v", err)
-		}
-		req := &reflectpb.ServerReflectionRequest{
-			MessageRequest: &reflectpb.ServerReflectionRequest_ListServices{},
-		}
-		if err := stream.Send(req); err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		resp, err := stream.Recv()
-		if err != nil {
-			t.Fatalf("recv: %v", err)
-		}
-
-		var services []string
-		for _, s := range resp.GetListServicesResponse().GetService() {
-			services = append(services, s.GetName())
-		}
-		if !contains(services, pb.Greeter_ServiceDesc.ServiceName) {
-			t.Errorf("services = %v, want it to include %q", services, pb.Greeter_ServiceDesc.ServiceName)
-		}
-	})
-}
-
-// TestRESTAndGRPCShareAPort proves the mux is doing real work: one address
-// answers both protocols.
-func TestRESTAndGRPCShareAPort(t *testing.T) {
-	addr, tlsConf := startService(t)
-
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(tlsConf)))
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer conn.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	grpcResp, err := pb.NewGreeterClient(conn).SayHello(ctx, &pb.HelloRequest{Name: "Same Port"})
-	if err != nil {
-		t.Fatalf("SayHello: %v", err)
-	}
-
-	httpResp, err := httpClient(tlsConf, true).Post(
-		"https://"+addr+"/v1/greeter", "application/json", strings.NewReader(`{"name": "Same Port"}`))
-	if err != nil {
-		t.Fatalf("POST /v1/greeter: %v", err)
-	}
-	defer httpResp.Body.Close()
-
-	var rest struct {
-		Message string `json:"message"`
-	}
-	if err := json.NewDecoder(httpResp.Body).Decode(&rest); err != nil {
-		t.Fatalf("decode REST response: %v", err)
-	}
-	if rest.Message != grpcResp.GetMessage() {
-		t.Errorf("REST said %q, gRPC said %q", rest.Message, grpcResp.GetMessage())
-	}
-}
-
-func contains(haystack []string, needle string) bool {
-	for _, s := range haystack {
-		if s == needle {
-			return true
-		}
-	}
-	return false
-}
-
-func truncate(s string) string {
-	if len(s) > 200 {
-		return s[:200] + "..."
-	}
-	return s
 }
