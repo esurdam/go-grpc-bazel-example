@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/reflection"
 )
 
 var (
@@ -85,10 +86,16 @@ func main() {
 	}
 
 	addr := fmt.Sprintf("localhost:%d", *httpPort)
+	// Self-dial by IP: grpc's dns resolver can stall for seconds on "localhost".
+	// TLS still verifies against ServerName below, so the cert needs no IP SAN.
+	gwEndpoint := fmt.Sprintf("127.0.0.1:%d", *httpPort)
 
 	// TLS is terminated by http.Server; do not attach grpc.Creds when using ServeHTTP.
 	grpcServer := grpc.NewServer(zerolog.UnaryInterceptor())
 	pb.RegisterGreeterServer(grpcServer, &server.Server{})
+
+	// Lets grpcurl and friends discover the API without a local .proto.
+	reflection.Register(grpcServer)
 
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(grpcServer, healthServer)
@@ -101,12 +108,12 @@ func main() {
 	defer gwCancel()
 
 	gwmux := runtime.NewServeMux()
-	if err := pb.RegisterGreeterHandlerFromEndpoint(gwCtx, gwmux, addr, []grpc.DialOption{
+	if err := pb.RegisterGreeterHandlerFromEndpoint(gwCtx, gwmux, gwEndpoint, []grpc.DialOption{
 		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 			ServerName:         "localhost",
 			RootCAs:            rootCAs,
 			InsecureSkipVerify: *insecure,
-			MinVersion:         tls.VersionTLS12,
+			MinVersion:         tls.VersionTLS13,
 		})),
 	}); err != nil {
 		log.Fatalf("failed to register gateway: %v", err)
@@ -133,7 +140,9 @@ func main() {
 			Certificates: []tls.Certificate{pair},
 			// Advertise both so kubelet HTTPS probes (HTTP/1.1) and gRPC (h2) work.
 			NextProtos: []string{"h2", "http/1.1"},
-			MinVersion: tls.VersionTLS12,
+			// TLS 1.3 only, and no CurvePreferences: that's what keeps Go's
+			// hybrid post-quantum key exchange (X25519MLKEM768) in play.
+			MinVersion: tls.VersionTLS13,
 		},
 	}
 

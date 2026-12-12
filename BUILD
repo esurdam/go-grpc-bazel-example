@@ -1,5 +1,6 @@
 load("@buildifier_prebuilt//:rules.bzl", "buildifier")
 load("@gazelle//:def.bzl", "gazelle")
+load("@rules_go//go:def.bzl", "nogo")
 
 package(default_visibility = ["@//visibility:public"])
 
@@ -36,6 +37,13 @@ gazelle(
 #    name = "coverage_files",
 #    srcs = glob(["bazel-out/**/coverage.dat"]),
 #)
+
+# Static analysis wired into the build by go_sdk.nogo in MODULE.bazel.
+nogo(
+    name = "nogo",
+    vet = True,
+    visibility = ["//visibility:public"],
+)
 
 # make fmt runs //:buildifier.fix; make lint runs //:buildifier.check.
 buildifier(
