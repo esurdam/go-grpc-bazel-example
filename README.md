@@ -32,8 +32,8 @@ The example service, `helloworld`, showcases the recommended project structure, 
 Follow these steps to get the example service running locally:
 
 1. **Install Prerequisites**
-   - [Go](https://golang.org/doc/install) (>= 1.25)
-   - [Bazel](https://docs.bazel.build/versions/master/install.html) (tested with 9.1.0)
+   - [Go](https://golang.org/doc/install) (>= 1.27)
+   - [Bazel](https://docs.bazel.build/versions/master/install.html) (tested with 9.3.3)
    - [Docker](https://www.docker.com/) (optional, for container builds)
 
 2. **Clone the Repository**
@@ -90,8 +90,8 @@ MODULE.bazel # bazel module + external deps (bzlmod)
 
 ## Requirements
 
-- Go (>= 1.25)
-- Bazel (tested with 9.1.0)
+- Go (>= 1.27)
+- Bazel (tested with 9.3.3)
 
 ## Development Workflow
 
