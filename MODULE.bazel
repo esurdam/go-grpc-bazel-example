@@ -13,7 +13,10 @@ bazel_dep(name = "rules_proto_grpc_grpc_gateway", version = "5.8.0")
 # (rules_proto_grpc_grpc_gateway 5.8.0 otherwise pulls in 2.26.3 transitively.)
 # 2.29.0 is the newest release published to the Bazel Central Registry, so go.mod
 # is held at v2.29.0 as well -- bump both together once BCR carries a newer one.
-# Use plain 2.29.0, not the 2.29.0.bcr.N patches: those add a rules_android dep.
+# Use plain 2.29.0, not the 2.29.0.bcr.N patches: those pin older transitive
+# deps (rules_android 0.6.6, protobuf 31.1) and 0.6.6 is the version whose
+# removed CcInfo symbol broke analysis. Plain 2.29.0 carries rules_android
+# 0.7.1 / protobuf 34.1, which match the rest of the graph.
 bazel_dep(name = "grpc_ecosystem_grpc_gateway", version = "2.29.0")
 bazel_dep(name = "rules_oci", version = "2.3.5")
 # aspect_bazel_lib was renamed to bazel_lib upstream (bazel-contrib/bazel-lib),
