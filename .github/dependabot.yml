@@ -13,6 +13,9 @@ updates:
     ignore:
       # Pinned to the newest version on BCR so go.mod and MODULE.bazel agree.
       - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
+      # 0.53.0 changed facts.NewDecoder, which rules_go 0.65.0's nogo still calls
+      # with one argument. Unpin once rules_go catches up.
+      - dependency-name: "golang.org/x/tools"
 
   # Bzlmod deps, resolved against the Bazel Central Registry.
   - package-ecosystem: "bazel"

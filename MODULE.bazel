@@ -29,6 +29,9 @@ bazel_dep(name = "buildifier_prebuilt", version = "10.3.0.1", dev_dependency = T
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
 
+# Run go vet as part of every compile; defaults scope it to this repo.
+go_sdk.nogo(nogo = "//:nogo")
+
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//:go.mod")
 
