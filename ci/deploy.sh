@@ -1,9 +1,10 @@
 #!/bin/bash
 # Deploy the helloworld service to Kubernetes.
 #
-# Pushes the multi-arch image index, derives its immutable @sha256 digest from
-# the built artifact, generates a Kustomize overlay pinned to that digest, and
-# applies it. Deploying by digest (not a mutable tag) makes rollouts reproducible.
+# Pushes the multi-arch image index, reads its immutable @sha256 digest from the
+# digest target rules_oci generates, writes a Kustomize overlay pinned to that
+# digest, and applies it. Deploying by digest (not a mutable tag) makes rollouts
+# reproducible.
 
 set -euo pipefail
 
@@ -12,19 +13,26 @@ cd "$REPO_ROOT"
 
 PUSH_TARGET="//services/helloworld:push"
 IMAGE_INDEX="//services/helloworld:image_index"
+# rules_oci derives [name].digest from every oci_image/oci_image_index target.
+DIGEST_TARGET="${IMAGE_INDEX}.digest"
 IMAGE_REPO="ghcr.io/esurdam/go-grpc-bazel-example/services/helloworld"
 OVERLAY_DIR="deploy/helloworld/overlays/live"
 
 command -v kubectl >/dev/null || { echo "deploy: kubectl not found on PATH" >&2; exit 1; }
-command -v jq >/dev/null || { echo "deploy: jq not found on PATH" >&2; exit 1; }
 
-# 1. Build the multi-arch index and derive its digest from the OCI layout.
-#    This digest is content-addressed, so it is identical to what gets pushed.
-bazel build "$IMAGE_INDEX"
-INDEX_DIR="$(bazel cquery --output=files "$IMAGE_INDEX" 2>/dev/null | head -1)"
-DIGEST="$(jq -r '.manifests[0].digest' "$INDEX_DIR/index.json")"
-if [ -z "$DIGEST" ] || [ "$DIGEST" = "null" ]; then
-  echo "deploy: could not read image digest from $INDEX_DIR/index.json" >&2
+# 1. Build the multi-arch index and read its digest.
+#    rules_oci exposes the index digest as its own target, so ask Bazel for the
+#    value instead of parsing the OCI layout's index.json by hand. The digest is
+#    content-addressed, so it is identical to what gets pushed.
+bazel build "$IMAGE_INDEX" "$DIGEST_TARGET"
+DIGEST_FILE="$(bazel cquery --output=files "$DIGEST_TARGET" 2>/dev/null | head -1)"
+if [ ! -s "${DIGEST_FILE:-}" ]; then
+  echo "deploy: could not locate the digest file for $DIGEST_TARGET" >&2
+  exit 1
+fi
+DIGEST="$(cat "$DIGEST_FILE")"
+if [[ "$DIGEST" != sha256:* ]]; then
+  echo "deploy: unexpected digest '$DIGEST' in $DIGEST_FILE" >&2
   exit 1
 fi
 
