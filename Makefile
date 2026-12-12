@@ -1,9 +1,18 @@
-.PHONY: build clean gazelle help link fmt lint test coverage upgrade _godeps push deploy tidy unlink _tidy
+.PHONY: build certs clean gazelle help link fmt lint test coverage upgrade _godeps push deploy tidy unlink _tidy
 .DEFAULT_GOAL = help
 VERSION ?= $(shell openssl rand -base64 8 |md5 |head -c8)
 
 build: ## Build services
 	bazel build :build_all
+
+certs: ## Generate a local self-signed cert into ssl/
+	@mkdir -p ssl
+	@if [ -f ssl/cert.pem ] && [ -f ssl/key.pem ]; then \
+		echo "ssl/cert.pem and ssl/key.pem already exist"; \
+	else \
+		cd ssl && go run "$$(go env GOROOT)/src/crypto/tls/generate_cert.go" \
+			--host localhost,127.0.0.1,::1 --ca --duration=87600h; \
+	fi
 
 coverage: ## Generate coverage report
 	bash ci/coverage.sh

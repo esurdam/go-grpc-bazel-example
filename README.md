@@ -53,10 +53,9 @@ Follow these steps to get the example service running locally:
    ```
 
 5. **Run the Example Service Locally**
-   - Generate self-signed TLS certificates:
+   - Generate self-signed TLS certificates into `ssl/` (gitignored):
      ```bash
-     mkdir -p ssl
-     go run $GOROOT/src/crypto/tls/generate_cert.go --rsa-bits 2048 --host 127.0.0.1,::1,localhost,localhost:4443 --ca --start-date "Jan 1 00:00:00 1970" --duration=1000000h -certfile ssl/cert.pem -keyfile ssl/key.pem
+     make certs
      ```
    - Start the service:
      ```bash
@@ -189,9 +188,7 @@ Tests can also be aggregated into test groups to be tested at once.
 Generate a self-signed certificate (cert.pem & key.pem) to run services locally. Required for multiplexing grpc/http2 over single port. 
 
 ```bash
-mkdir -p ssl && \
-  (cd ssl && \
-    go run $GOROOT/src/crypto/tls/generate_cert.go --rsa-bits 2048 --host 127.0.0.1,::1,localhost,localhost:443,localhost:4443 --ca --start-date "Jan 1 00:00:00 1970" --duration=1000000h)
+make certs
 ```
 
 Use bazel to run the service
