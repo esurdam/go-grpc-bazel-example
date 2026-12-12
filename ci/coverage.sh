@@ -7,9 +7,12 @@ set -e
 set -u
 set -x
 
->coverage.txt
-
 coverWithGo() {
+  # Truncate here, not at script scope: the Bazel path below does not write
+  # coverage.txt, and an empty one left in the workspace gets picked up as a
+  # second "coverage file" by the Codecov uploader's file search.
+  >coverage.txt
+
   TEST_PKGS=$(go list ./pkg/...)
   for d in ${TEST_PKGS}; do
       go test -race -coverprofile=profile.out -covermode=atomic "${d}"

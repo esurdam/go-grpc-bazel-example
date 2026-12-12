@@ -54,6 +54,10 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           files: coverage.lcov
+          # Upload only the Bazel lcov report. Without this the uploader also
+          # searches the workspace and picks up stray coverage files, so what
+          # gets reported depends on whatever happens to be lying around.
+          disable_search: true
           flags: unittests
           name: bazel-coverage
           fail_ci_if_error: false
