@@ -8,9 +8,8 @@ set -u
 set -x
 
 coverWithGo() {
-  # Truncate here, not at script scope: the Bazel path below does not write
-  # coverage.txt, and an empty one left in the workspace gets picked up as a
-  # second "coverage file" by the Codecov uploader's file search.
+  # Truncate here, not at script scope: the Bazel path never writes this, and a
+  # stray empty file gets picked up by the Codecov uploader.
   >coverage.txt
 
   TEST_PKGS=$(go list ./pkg/...)

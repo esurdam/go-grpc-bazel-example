@@ -1,28 +1,17 @@
-# Codecov configuration.
-#
-# Without this file Codecov applies its defaults, and the default `project`
-# status has a 0% threshold: any reported drop, however small, posts a failing
-# codecov/project commit status. That fired on a2325fc, a dependency-only
-# commit that touched no Go code -- bumping the Go SDK from 1.25.3 to 1.27.5
-# changed which lines the coverage instrumentation reports (30 countable lines
-# became 26), so the ratio moved 93.33% -> 92.30% with the code unchanged.
-#
-# A toolchain bump should not red-X the build, so allow a small band of drift
-# while still reporting a real regression.
+# Codecov's default project status has a 0% threshold, so a toolchain bump that
+# shifts which lines get instrumented is enough to fail the build. Allow a
+# little drift, and don't gate merges on the patch status: plenty of changes
+# here are BUILD files and CI scripts with no coverable Go lines.
 coverage:
   status:
     project:
       default:
         target: auto
         threshold: 1%
-    # Report coverage on the changed lines, but don't gate merges on it: this
-    # repository is a scaffold, and plenty of legitimate changes here are
-    # BUILD files, manifests and CI scripts with no coverable Go lines at all.
     patch:
       default:
         informational: true
 
-# Only the Bazel-generated lcov report describes this repository's coverage.
 comment:
   layout: "condensed_header, condensed_files, condensed_footer"
   require_changes: true

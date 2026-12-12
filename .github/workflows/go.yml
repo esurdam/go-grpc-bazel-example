@@ -10,20 +10,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      # Checkout MUST come first: setup-bazel derives its cache keys by hashing
-      # repo files (MODULE.bazel.lock, BUILD files, *.bzl). Without the sources
-      # present, the key is static and GitHub never saves an updated cache, so
-      # the Bazel disk cache freezes after the first run. Checkout also lets
-      # setup-go read the Go version straight from go.mod.
+      # Must come first: setup-bazel hashes repo files for its cache keys, and
+      # setup-go reads the version from go.mod.
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
       - name: Set up Go
         uses: actions/setup-go@v7.1.0
         with:
-          # Track the Go version pinned in go.mod (kept in sync with
-          # MODULE.bazel's go_sdk.download) instead of hardcoding it here.
-          go-version-file: go.mod
+          go-version-file: go.mod  # kept in sync with go_sdk.download
 
       - name: Setup LCOV
         uses: hrishikesh-kadam/setup-lcov@v1
@@ -31,22 +26,15 @@ jobs:
       - name: Setup Bazel
         uses: bazel-contrib/setup-bazel@0.19.2
         with:
-          # The Bazel version itself is pinned by .bazelversion (9.3.3) and
-          # resolved by bazelisk; this only caches the downloaded Bazel binary.
+          # Version comes from .bazelversion; these just cache the downloads.
           bazelisk-cache: true
-          # Cache the Bazel disk cache (compiled action outputs). Keyed by the
-          # workflow plus a hash of the build files, so it invalidates when
-          # dependencies or BUILD files change and is refreshed each run.
           disk-cache: ${{ github.workflow }}
-          # Cache downloaded external repositories / module dependencies.
           repository-cache: true
 
       - name: Lint
         run: make lint
 
-      # Runs every test with the Go race detector while collecting coverage,
-      # so this single pass is both the test gate and the coverage report
-      # (no separate race-test pass).
+      # One pass is both the test gate and the coverage report (race + coverage).
       - name: Test & coverage
         run: make coverage
 
@@ -54,9 +42,7 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           files: coverage.lcov
-          # Upload only the Bazel lcov report. Without this the uploader also
-          # searches the workspace and picks up stray coverage files, so what
-          # gets reported depends on whatever happens to be lying around.
+          # Upload only the lcov report above, don't search for stray files.
           disable_search: true
           flags: unittests
           name: bazel-coverage

@@ -1,10 +1,8 @@
 #!/bin/bash
 # Deploy the helloworld service to Kubernetes.
 #
-# Pushes the multi-arch image index, reads its immutable @sha256 digest from the
-# digest target rules_oci generates, writes a Kustomize overlay pinned to that
-# digest, and applies it. Deploying by digest (not a mutable tag) makes rollouts
-# reproducible.
+# Pushes the multi-arch image index and applies a Kustomize overlay pinned to
+# its @sha256 digest, so rollouts are reproducible.
 
 set -euo pipefail
 
@@ -13,17 +11,14 @@ cd "$REPO_ROOT"
 
 PUSH_TARGET="//services/helloworld:push"
 IMAGE_INDEX="//services/helloworld:image_index"
-# rules_oci derives [name].digest from every oci_image/oci_image_index target.
-DIGEST_TARGET="${IMAGE_INDEX}.digest"
+DIGEST_TARGET="${IMAGE_INDEX}.digest"  # rules_oci derives this from the index
 IMAGE_REPO="ghcr.io/esurdam/go-grpc-bazel-example/services/helloworld"
 OVERLAY_DIR="deploy/helloworld/overlays/live"
 
 command -v kubectl >/dev/null || { echo "deploy: kubectl not found on PATH" >&2; exit 1; }
 
-# 1. Build the multi-arch index and read its digest.
-#    rules_oci exposes the index digest as its own target, so ask Bazel for the
-#    value instead of parsing the OCI layout's index.json by hand. The digest is
-#    content-addressed, so it is identical to what gets pushed.
+# 1. Build the index and read its digest. Content-addressed, so it matches
+#    what gets pushed.
 bazel build "$IMAGE_INDEX" "$DIGEST_TARGET"
 DIGEST_FILE="$(bazel cquery --output=files "$DIGEST_TARGET" 2>/dev/null | head -1)"
 if [ ! -s "${DIGEST_FILE:-}" ]; then
