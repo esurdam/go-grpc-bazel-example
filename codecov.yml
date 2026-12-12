@@ -1,0 +1,17 @@
+# Codecov's default project status has a 0% threshold, so a toolchain bump that
+# shifts which lines get instrumented is enough to fail the build. Allow a
+# little drift, and don't gate merges on the patch status: plenty of changes
+# here are BUILD files and CI scripts with no coverable Go lines.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        informational: true
+
+comment:
+  layout: "condensed_header, condensed_files, condensed_footer"
+  require_changes: true

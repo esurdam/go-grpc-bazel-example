@@ -331,9 +331,9 @@ See [ci/push-service.sh](ci/push-service.sh)
 
 ### Kubernetes Deployment
 
-Since [rules_docker](https://github.com/bazelbuild/rules_docker) has been deprecated, there is no `k8s_deploy` rule. Instead `make deploy` pushes the image, derives its immutable `@sha256` digest, renders a [Kustomize](https://kustomize.io/) overlay pinned to that digest, and applies it with `kubectl apply -k`. Deploying by digest (rather than a moving tag) keeps rollouts reproducible.
+Both [rules_docker](https://github.com/bazelbuild/rules_docker) and [rules_k8s](https://github.com/bazelbuild/rules_k8s) are deprecated/archived with no official successor, so there is no `k8s_deploy` rule. The pattern that replaced them is Bazel builds and pushes the image while Kustomize applies the manifests: `make deploy` pushes the multi-arch index, reads its immutable `@sha256` digest from the `:image_index.digest` target rules_oci generates, renders a [Kustomize](https://kustomize.io/) overlay pinned to that digest, and applies it with `kubectl apply -k`. Deploying by digest (rather than a moving tag) keeps rollouts reproducible. For larger fleets, [rules_gitops](https://github.com/adobe/rules_gitops) is the maintained ruleset in this space, though it integrates with [rules_img](https://github.com/bazel-contrib/rules_img) rather than rules_oci.
 
-Manifests live in `deploy/<service>/base`; the digest-pinned overlay is generated at deploy time. Requires `kubectl` and `jq`.
+Manifests live in `deploy/<service>/base`; the digest-pinned overlay is generated at deploy time. Requires `kubectl`.
 
 Create a TLS secret before the first deploy (the Deployment mounts `helloworld-tls` at `/etc/tls` and probes `HTTPS /healthz`):
 
