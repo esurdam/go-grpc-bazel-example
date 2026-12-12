@@ -1,16 +1,29 @@
 version: 2
 updates:
 
-  # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      # Check for updates managed by Composer once a week
       interval: "weekly"
 
-  # Maintain dependencies for Golang
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      # Check for updates managed by Composer once a week
       interval: "weekly"
+    ignore:
+      # Pinned to the newest version on BCR so go.mod and MODULE.bazel agree.
+      - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
+      # 0.53.0 changed facts.NewDecoder, which rules_go 0.65.0's nogo still calls
+      # with one argument. Unpin once rules_go catches up.
+      - dependency-name: "golang.org/x/tools"
+
+  # Bzlmod deps, resolved against the Bazel Central Registry.
+  - package-ecosystem: "bazel"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # 0.55.0+ can't resolve its own buildtools/v7 dep; see MODULE.bazel.
+      - dependency-name: "gazelle"
+      # The .bcr.N patches pin older transitive deps than plain 2.29.0.
+      - dependency-name: "grpc_ecosystem_grpc_gateway"

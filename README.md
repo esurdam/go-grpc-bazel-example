@@ -53,10 +53,9 @@ Follow these steps to get the example service running locally:
    ```
 
 5. **Run the Example Service Locally**
-   - Generate self-signed TLS certificates:
+   - Generate self-signed TLS certificates into `ssl/` (gitignored):
      ```bash
-     mkdir -p ssl
-     go run $GOROOT/src/crypto/tls/generate_cert.go --rsa-bits 2048 --host 127.0.0.1,::1,localhost,localhost:4443 --ca --start-date "Jan 1 00:00:00 1970" --duration=1000000h -certfile ssl/cert.pem -keyfile ssl/key.pem
+     make certs
      ```
    - Start the service:
      ```bash
@@ -186,12 +185,18 @@ Tests can also be aggregated into test groups to be tested at once.
 
 ### Running Locally
 
-Generate a self-signed certificate (cert.pem & key.pem) to run services locally. Required for multiplexing grpc/http2 over single port. 
+Generate a self-signed certificate (cert.pem & key.pem) to run services locally. Required for multiplexing grpc/http2 over single port.
 
 ```bash
-mkdir -p ssl && \
-  (cd ssl && \
-    go run $GOROOT/src/crypto/tls/generate_cert.go --rsa-bits 2048 --host 127.0.0.1,::1,localhost,localhost:443,localhost:4443 --ca --start-date "Jan 1 00:00:00 1970" --duration=1000000h)
+make certs
+```
+
+The cert is ECDSA P-256 and the server requires TLS 1.3, which is what puts Go's
+hybrid post-quantum key exchange (X25519MLKEM768) on the wire by default. Check
+it with:
+
+```bash
+openssl s_client -connect localhost:4443 -CAfile ssl/cert.pem </dev/null 2>/dev/null | grep "Negotiated TLS1.3 group"
 ```
 
 Use bazel to run the service
@@ -203,6 +208,14 @@ Then we use cURL to send HTTP requests
 
 ```bash
 curl -X POST -k https://localhost:4443/v1/greeter -d '{"name": "TestName"}'
+```
+
+The gRPC side is registered for server reflection, so `grpcurl` needs no local
+copy of the `.proto`:
+
+```bash
+grpcurl -cacert ssl/cert.pem localhost:4443 list
+grpcurl -cacert ssl/cert.pem -d '{"name": "TestName"}' localhost:4443 helloworld.Greeter/SayHello
 ```
 
 You can view the interactive docs at [https://localhost:4443/docs/](https://localhost:4443/docs/) or the raw swagger at [https://localhost:4443/swagger.json](https://localhost:4443/swagger.json)

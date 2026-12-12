@@ -33,13 +33,17 @@ coverWithBazel() {
   # detector (--config=race) while collecting coverage, so there is no separate
   # race-test pass. Race is scoped to test targets (via query) because the OCI
   # image targets transition to a cgo-disabled platform that race rejects.
+  # Measure library code only; the e2e test exercises the binary but a binary's
+  # flag parsing isn't what the coverage number is for.
   bazel coverage --config=ci --config=race --combined_report=lcov \
+    --instrumentation_filter="^//pkg[:/]" \
     $(bazel query 'kind(".*_test rule", //...)')
 
   local report
   report="$(bazel info output_path)/_coverage/_coverage_report.dat"
-  # Stable path for Codecov / other coverage services.
-  cp "${report}" coverage.lcov
+  # Stable path for Codecov / other coverage services. -f because the copy
+  # inherits read-only perms from bazel-out and would block the next run.
+  cp -f "${report}" coverage.lcov
   genhtml --branch-coverage --output genhtml "${report}"
 
   echo "Coverage completed."

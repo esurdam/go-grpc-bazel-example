@@ -29,8 +29,11 @@ Monorepo — all microservices, protobufs, and shared code live in a single repo
 ## Protobufs
 
 - Place all proto files under `pb/`.
-- Generated code is tracked in the repo for reproducibility — do not manually edit generated files.
-- Use `make link` to generate/update protobuf Go code for local development.
+- Generated code is **not** checked in — Bazel builds it, and only the `.proto`
+  and `BUILD.bazel` are tracked. Never edit generated files.
+- `make link` copies the Bazel-generated Go into `pb/` so editors and plain `go`
+  tooling can resolve it; `make unlink` removes the copies again. `make tidy`
+  wraps both around `go mod tidy`.
 
 ## Bazel
 
@@ -68,8 +71,8 @@ See the scaffold pattern in `README.md` for full details.
 
 ## Certificates
 
-- Use self-signed certificates for local development.
-- Store local certs in `ssl/` — do not commit private keys.
+- Run `make certs` to generate a self-signed cert into `ssl/` for local use.
+- `ssl/` is gitignored — never commit private keys.
 
 ## Docker & Deployment
 
