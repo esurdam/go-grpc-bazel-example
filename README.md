@@ -185,10 +185,18 @@ Tests can also be aggregated into test groups to be tested at once.
 
 ### Running Locally
 
-Generate a self-signed certificate (cert.pem & key.pem) to run services locally. Required for multiplexing grpc/http2 over single port. 
+Generate a self-signed certificate (cert.pem & key.pem) to run services locally. Required for multiplexing grpc/http2 over single port.
 
 ```bash
 make certs
+```
+
+The cert is ECDSA P-256 and the server requires TLS 1.3, which is what puts Go's
+hybrid post-quantum key exchange (X25519MLKEM768) on the wire by default. Check
+it with:
+
+```bash
+openssl s_client -connect localhost:4443 -CAfile ssl/cert.pem </dev/null 2>/dev/null | grep "Negotiated TLS1.3 group"
 ```
 
 Use bazel to run the service

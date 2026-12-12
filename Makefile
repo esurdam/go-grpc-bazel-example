@@ -11,7 +11,7 @@ certs: ## Generate a local self-signed cert into ssl/
 		echo "ssl/cert.pem and ssl/key.pem already exist"; \
 	else \
 		cd ssl && go run "$$(go env GOROOT)/src/crypto/tls/generate_cert.go" \
-			--host localhost,127.0.0.1,::1 --ca --duration=87600h; \
+			--ecdsa-curve P256 --host localhost,127.0.0.1,::1 --ca --duration=87600h; \
 	fi
 
 coverage: ## Generate coverage report

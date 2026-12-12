@@ -47,7 +47,7 @@ func main() {
 		ServerName:         serverName,
 		RootCAs:            rootCAs,
 		InsecureSkipVerify: *insecure,
-		MinVersion:         tls.VersionTLS12,
+		MinVersion:         tls.VersionTLS13,
 	})
 	conn, err := grpc.NewClient(*serverAddr, grpc.WithTransportCredentials(dcreds))
 	if err != nil {
