@@ -38,8 +38,9 @@ coverWithBazel() {
 
   local report
   report="$(bazel info output_path)/_coverage/_coverage_report.dat"
-  # Stable path for Codecov / other coverage services.
-  cp "${report}" coverage.lcov
+  # Stable path for Codecov / other coverage services. -f because the copy
+  # inherits read-only perms from bazel-out and would block the next run.
+  cp -f "${report}" coverage.lcov
   genhtml --branch-coverage --output genhtml "${report}"
 
   echo "Coverage completed."
