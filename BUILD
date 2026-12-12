@@ -1,6 +1,13 @@
+load("@buildifier_prebuilt//:rules.bzl", "buildifier")
 load("@gazelle//:def.bzl", "gazelle")
 
 package(default_visibility = ["@//visibility:public"])
+
+# Checked-out worktrees and IDE scratch dirs aren't ours to format.
+EXCLUDE_PATTERNS = [
+    "./.claude/**",
+    "./.ijwb/**",
+]
 
 # gazelle:prefix github.com/esurdam/go-grpc-bazel-example
 
@@ -29,6 +36,20 @@ gazelle(
 #    name = "coverage_files",
 #    srcs = glob(["bazel-out/**/coverage.dat"]),
 #)
+
+# make fmt runs //:buildifier.fix; make lint runs //:buildifier.check.
+buildifier(
+    name = "buildifier.check",
+    exclude_patterns = EXCLUDE_PATTERNS,
+    mode = "check",
+)
+
+buildifier(
+    name = "buildifier.fix",
+    exclude_patterns = EXCLUDE_PATTERNS,
+    lint_mode = "fix",
+    mode = "fix",
+)
 
 filegroup(
     name = "build_all",
