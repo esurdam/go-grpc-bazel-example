@@ -12,6 +12,7 @@ bazel_dep(name = "rules_proto_grpc_grpc_gateway", version = "5.8.0")
 # runtime. Newest on BCR; the .bcr.N patches pin older transitive deps.
 bazel_dep(name = "grpc_ecosystem_grpc_gateway", version = "2.29.0")
 bazel_dep(name = "rules_oci", version = "2.3.5")
+
 # Renamed from aspect_bazel_lib upstream; 3.x only ships under the new name.
 bazel_dep(name = "bazel_lib", version = "3.9.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
@@ -21,6 +22,9 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 bazel_dep(name = "googleapis", version = "0.0.0-20261126-fc38bc19")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_license", version = "1.0.0")
+
+# Buildifier binary for make fmt / make lint, pinned here instead of go install.
+bazel_dep(name = "buildifier_prebuilt", version = "10.3.0.1", dev_dependency = True)
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
