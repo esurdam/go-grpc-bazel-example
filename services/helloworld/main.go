@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/reflection"
 )
 
 var (
@@ -89,6 +90,9 @@ func main() {
 	// TLS is terminated by http.Server; do not attach grpc.Creds when using ServeHTTP.
 	grpcServer := grpc.NewServer(zerolog.UnaryInterceptor())
 	pb.RegisterGreeterServer(grpcServer, &server.Server{})
+
+	// Lets grpcurl and friends discover the API without a local .proto.
+	reflection.Register(grpcServer)
 
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(grpcServer, healthServer)

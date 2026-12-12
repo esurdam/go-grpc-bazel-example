@@ -202,6 +202,14 @@ Then we use cURL to send HTTP requests
 curl -X POST -k https://localhost:4443/v1/greeter -d '{"name": "TestName"}'
 ```
 
+The gRPC side is registered for server reflection, so `grpcurl` needs no local
+copy of the `.proto`:
+
+```bash
+grpcurl -cacert ssl/cert.pem localhost:4443 list
+grpcurl -cacert ssl/cert.pem -d '{"name": "TestName"}' localhost:4443 helloworld.Greeter/SayHello
+```
+
 You can view the interactive docs at [https://localhost:4443/docs/](https://localhost:4443/docs/) or the raw swagger at [https://localhost:4443/swagger.json](https://localhost:4443/swagger.json)
 
 Or use the client:
